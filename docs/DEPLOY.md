@@ -53,7 +53,6 @@ cp .env.example .env
 | 項目 | 本番で入れる値 |
 | --- | --- |
 | `DJANGO_SECRET_KEY` | **長いランダムな文字列**(下のコマンドで作る) |
-| `DJANGO_DEBUG` | `False` |
 | `DJANGO_ALLOWED_HOSTS` | 使うドメイン(例:`app.example.com`) |
 | `DB_PASSWORD` / `DB_ROOT_PASSWORD` | **開発用と違うパスワード** |
 
@@ -63,8 +62,10 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
-> ★`DJANGO_DEBUG=True` のまま本番に出すと、エラーが起きたときに
-> **設定ファイルの中身やDBのパスワードが画面に出ます。** 必ず `False` にしてください。
+> ★`DJANGO_DEBUG` は書き換えなくて大丈夫です。本番用の設定(`compose.prod.yml`)が `False` に固定しています。
+>
+> ★`DJANGO_SECRET_KEY` が見本のままだと、アプリは**起動を拒否します。**
+> 見本の値はGitHubで誰でも読めるので、そのまま動かすとログイン状態を偽造されるためです。
 
 ---
 
@@ -113,6 +114,16 @@ docker compose -f compose.prod.yml up -d --build
 ```
 
 **この2行だけです。** `migrate` と `collectstatic` は起動時に自動で走ります。
+
+> ★**以前の版で本番を動かしていた場合だけ**、上の2行の前に1回だけ次を打ってください。
+> アプリを管理者(root)ではない専用の利用者(番号 10001)で動かすように変えたため、
+> 以前の版が作った保管庫の持ち主を合わせる必要があります。
+>
+> ```bash
+> docker compose -f compose.prod.yml run --rm --no-deps --user root web chown -R 10001:10001 /app/media /app/staticfiles
+> ```
+>
+> 打ち忘れると起動時の `collectstatic` が `Permission denied` で失敗し、起動を繰り返します。新しく公開する場合は要りません。
 
 > DBの表の変更(マイグレーション)も自動で当たります。
 > ただし**マイグレーションのファイルをコミットし忘れていると当たりません。**
@@ -475,14 +486,16 @@ docker compose -f compose.prod.yml run --rm --entrypoint openssl certbot   x509 
 **本番でこれを書くと、箱に焼き込んだものが隠れて起動しません。**
 本番でいちばん多い事故です。
 
+ログに `Permission denied` が出ている場合は、以前の版が作った保管庫の持ち主が合っていません。
+「3. コードを直したとき」の `chown` の1行を打ってから、もう一度起動してください。
+
 ---
 
 ## 8. 本番に出す前のチェックリスト
 
 デプロイの練習のときに、この順で確認してください。
 
-- [ ] `.env` の `DJANGO_DEBUG` が `False`
-- [ ] `.env` の `DJANGO_SECRET_KEY` を見本から変えた
+- [ ] `.env` の `DJANGO_SECRET_KEY` を見本から変えた(★変えないと起動しません)
 - [ ] `.env` の `DB_PASSWORD` を開発用から変えた
 - [ ] `DJANGO_ALLOWED_HOSTS` に本番のドメインを書いた
 - [ ] `HTTPS_DOMAIN` に、証明書を取ったドメインを書いた

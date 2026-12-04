@@ -28,6 +28,18 @@ gzip_types
 
 gzip_vary on;
 
+# --- セキュリティ用のヘッダー ---
+# X-Frame-Options などは Django が付けるので、ここでは Django に無い1つだけを足す。
+# Content-Security-Policy … 読み込んでよい場所を「このサイトだけ」に絞る。
+#   万一ページにスクリプトを埋め込まれても、ブラウザが動かさない(XSS の被害を止める最後の壁)。
+#   ★HTML に <script>…</script> や style="…"、onclick="…" を直接書くと、本番では動かない。
+#     JS は static/js/ のファイルに、見た目は static/css/ の CSS に書く。
+#     開発中(Nginx が居ない)は効かないので、本番で初めて気づく。ブラウザの開発者ツールの
+#     Console に「Content Security Policy」と出ていたら、これが止めている。
+#   ★外部のサービス(Google Fonts・地図・解析など)を使うときは、その住所を足す。例:
+#     style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;
+add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'" always;
+
 # --- CSS / JS / 画像(collectstatic が集めたもの) ---
 location /static/ {
     alias /var/www/static/;
@@ -39,6 +51,10 @@ location /static/ {
 # ★こちらは箱の外の保管庫にあるので、箱を作り直しても消えない。
 location /media/ {
     alias /var/www/media/;
+    # ★利用者が上げた HTML や SVG を直接開かれても、中のスクリプトを動かさない(sandbox)。
+    #   画面の返事には Django がセキュリティ用のヘッダーを付けるが、ここは Nginx が直接返すので自分で付ける。
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "sandbox" always;
     expires 30d;
     access_log off;
 }

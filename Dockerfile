@@ -99,6 +99,19 @@ WORKDIR /app
 COPY --from=base /opt/venv /opt/venv
 COPY . .
 
+# ▼ ★アプリは管理者(root)ではなく、専用の利用者 app で動かす
+#   root のままだと、万一アプリの穴を突かれたときに箱の中を何でも書き換えられる。
+#   app にしておけば、書き込めるのは media と staticfiles(collectstatic の置き場) だけになる。
+#   ★以前の版で本番を動かしていた場合は、保管庫の持ち主が root のままなので
+#     1回だけ直す(docs/DEPLOY.md の「3. コードを直したとき」)。
+#   10001 は「PCの利用者と番号がぶつからない」ための番号。
+#   media と staticfiles は .dockerignore で外しているので、ここで作る。
+#   --create-home … gunicorn が自分用の小さなファイルを家(/home/app)に作るので要る。
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /app/media /app/staticfiles \
+    && chown app:app /app/media /app/staticfiles
+USER app
+
 EXPOSE 8000
 
 # gunicorn = 本番用のサーバー。

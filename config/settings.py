@@ -21,6 +21,7 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # このファイルは <プロジェクト>/config/settings.py なので、親を2回たどると入口。
@@ -52,6 +53,18 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-secret-key-change-me")
 # True にすると、エラーの原因が画面に詳しく出る + 保存すると自動で再起動する。
 # ★本番では必ず False。True のままだと設定やソースの中身が外部に丸見えになる。
 DEBUG = _env_bool("DJANGO_DEBUG", True)
+
+# ★本番で割り印が初期値のままなら、起動しない。
+#   初期値はGitHubで誰でも読めるので、そのまま動かすとログイン状態や
+#   パスワード再設定などの署名を偽造される。警告だけだと見落とすため、止めて気づかせる。
+if not DEBUG and SECRET_KEY in (
+    "dev-secret-key-change-me",
+    "please-change-this-to-a-long-random-string",
+):
+    raise ImproperlyConfigured(
+        "[起動失敗] 本番なのに DJANGO_SECRET_KEY が初期値のままです。"
+        ".env の DJANGO_SECRET_KEY を長いランダムな文字列に変えてください(docs/DEPLOY.md)"
+    )
 
 # ★アクセスを許可するドメインの一覧。
 #   ここに無いドメインでアクセスすると「Bad Request (400)」になる。

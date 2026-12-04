@@ -88,6 +88,10 @@ services:
     environment:
       DB_HOST: db
 
+      # ★本番用の設定はここで固定する(.env より優先される)。
+      #   .env を開発用からコピーしたままでも、エラー画面に中身が出る開発モードにならない。
+      DJANGO_DEBUG: "False"
+
     # ★起動時に3つのことを順にやる
     #
     #   1. migrate       … DBの表を最新の形に合わせる

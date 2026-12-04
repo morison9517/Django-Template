@@ -10,6 +10,7 @@
 # =============================================================================
 
 from django.conf import settings
+from django.core.exceptions import DisallowedHost
 
 # =============================================================================
 # ★サイトの基本情報。ここ3つを直せば全ページに反映される。
@@ -43,16 +44,26 @@ def site_settings(request) -> dict:
     #   設定に書くと開発中(localhost)と本番で食い違い、片方が必ず間違う。
     # ★本番でHTTPSと分かるのは settings.py の SECURE_PROXY_SSL_HEADER のおかげ。
     #   Nginx と Django の間はHTTPなので、それが無いと http:// を出してしまう。
+    try:
+        # 末尾のスラッシュを落としているのは、画像のURLを
+        # site_url + "/static/..." と繋ぐときに "//" にならないようにするため。
+        site_url = request.build_absolute_uri("/").rstrip("/")
+        # ★request.path を渡して ?以降 を落としている。
+        #   ?utm_source=... が付いただけのURLを別ページとして数えられると、
+        #   検索エンジンからの評価が分散します。
+        canonical_url = request.build_absolute_uri(request.path)
+    except DisallowedHost:
+        # ★ALLOWED_HOSTS に無いドメインで来たときは、Django が 400 の画面を出そうとする。
+        #   ここで同じエラーをもう一度起こすと 400 のはずが 500 になるので、
+        #   URL を空にして画面は出す。
+        site_url = ""
+        canonical_url = ""
+
     return {
         "SITE_NAME": SITE_NAME,
         "SITE_DESCRIPTION": SITE_DESCRIPTION,
         "OGP_IMAGE": OGP_IMAGE,
         "AUTH_ENABLED": settings.AUTH_ENABLED,
-        # 末尾のスラッシュを落としているのは、画像のURLを
-        # site_url + "/static/..." と繋ぐときに "//" にならないようにするため。
-        "site_url": request.build_absolute_uri("/").rstrip("/"),
-        # ★request.path を渡して ?以降 を落としている。
-        #   ?utm_source=... が付いただけのURLを別ページとして数えられると、
-        #   検索エンジンからの評価が分散します。
-        "canonical_url": request.build_absolute_uri(request.path),
+        "site_url": site_url,
+        "canonical_url": canonical_url,
     }
