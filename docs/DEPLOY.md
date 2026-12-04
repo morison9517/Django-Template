@@ -39,7 +39,7 @@ docker compose version
 
 ```bash
 git clone <リポジトリのURL>
-cd case_django
+cd <リポジトリ名>    # clone でできたフォルダ。リポジトリと同じ名前(例:Django-Template)
 ```
 
 ### ③ 金庫(`.env`)を作る

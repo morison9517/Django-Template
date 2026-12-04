@@ -6,7 +6,7 @@ Django(Python)でWebアプリを作るための開発テンプレート。
 ログイン・エラーページ・本番用の構成まで入っているので、**作りたいものの中身から書きはじめられます。**
 コードには「なぜそう書くか」の説明を付けてあり、Pythonが初めての人でも読み進められます。
 
-> リポジトリ名は `case_django`、画面上の表示名は `Django Template Demo` です。
+> リポジトリ名は `Django-Template`、画面上の表示名は `Django Template Demo` です。
 > プロダクト名が決まったら、表示名は `main/context_processors.py` の
 > `SITE_NAME` の1か所を直してください(全ページのタイトルとヘッダーに反映されます)。
 
@@ -104,7 +104,7 @@ Gin版・Echo版では自分で書いていたものが、Djangoでは最初か�
 「アプリ = 1軒のお店」だと思って読んでください。
 
 ```
-case_django/
+Django-Template/
 ├── manage.py               お店の道具箱(コマンドの入口)
 │
 ├── config/                 お店全体の決まりごと
