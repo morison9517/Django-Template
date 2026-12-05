@@ -24,7 +24,7 @@
 #   表示場所は base.html に1か所だけ書いてある。
 # =============================================================================
 
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
@@ -34,12 +34,14 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from accounts.loginlimit import (
-    clear_failures,
+    ADMIN,
+    cancel_attempt,
     client_ip,
     lock_remaining,
     minutes_to_wait,
     record_failure,
     remaining_attempts,
+    start_attempt,
 )
 
 # Djangoの User の、ユーザー名の最大文字数。
@@ -123,9 +125,10 @@ def login_view(request):
         #   パスワードを見る前に止めるのが要点。ここを照合の後ろに置くと、
         #   締め出し中でも1回ずつ試させてしまい、時間をかければ
         #   当てられる状態のままになる。
+        #   start_attempt は止めるかどうかの判断と同時に、この1回を数える。
         ip = client_ip(request)
 
-        remaining = lock_remaining(ip)
+        remaining = start_attempt(ip)
         if remaining is not None:
             messages.error(
                 request,
@@ -151,7 +154,7 @@ def login_view(request):
         # ★「ユーザー名が違います」と書かない理由
         #   どの名前が実在するかを攻撃者に教えてしまうため、あえてぼかす。
         if user is None:
-            # 失敗を1回数える。5回目でこのアクセス元は15分締め出される。
+            # 失敗を確定させる。5回目でこのアクセス元は15分締め出される。
             record_failure(ip)
 
             message = "ユーザー名またはパスワードが正しくありません。"
@@ -188,10 +191,9 @@ def login_view(request):
                 status=status,
             )
 
-        # ★成功したら失敗の記録を消す。
-        #   これが無いと、正しく入れた後も前の失敗が残り続け、
-        #   次に1回打ち間違えただけで締め出される。
-        clear_failures(ip)
+        # ★成功したら、start_attempt で数えた今回の1回分だけを返す。
+        #   それまでの失敗は消さない(消すと総当たりの抜け道になる。理由は loginlimit.py)。
+        cancel_attempt(ip)
 
         # login() がブラウザに「あなたは○番の人」というメモを持たせる。
         login(request, user)
@@ -205,6 +207,51 @@ def login_view(request):
         "login.html",
         {"title": "ログイン", "next": request.GET.get("next", "")},
     )
+
+
+def admin_login_view(request):
+    """管理画面(/admin/)のログイン。画面と照合は Django のものをそのまま使い、回数の制限だけ足す。
+
+    ★管理画面のログインは Django が用意したもので、上の login_view を通らない。
+      何もしないと、ここだけパスワードを試し放題になる。
+      管理画面に入れると全員のデータを書き換えられるので、いちばん守りたい入口。
+    ★普通のログインとは別に数え、6回で締め出す(loginlimit.py の ADMIN_MAX_ATTEMPTS)。
+    """
+    if request.method != "POST":
+        return admin.site.login(request)
+
+    ip = client_ip(request)
+
+    remaining = start_attempt(ip, ADMIN)
+    if remaining is not None:
+        messages.error(
+            request,
+            "ログインの失敗が続いたため、一時的に制限しています。"
+            f"あと約{minutes_to_wait(remaining)}分お待ちください。",
+        )
+        # 同じログイン画面を開き直させる(?next= も残す)。
+        return redirect(request.get_full_path())
+
+    response = admin.site.login(request)
+
+    # ★成功すると Django が別の画面へ移す(302)。同時に request.user が
+    #   ログインした人に差し替わるので、両方そろったときだけ成功とみなす。
+    if response.status_code == 302 and request.user.is_staff:
+        cancel_attempt(ip, ADMIN)
+        return response
+
+    record_failure(ip, ADMIN)
+
+    reached = lock_remaining(ip, ADMIN)
+    if reached is not None:
+        messages.error(
+            request,
+            "ログインの失敗が続いたため、一時的に制限しました。"
+            f"あと約{minutes_to_wait(reached)}分お待ちください。",
+        )
+        response.status_code = 429
+
+    return response
 
 
 @require_http_methods(["POST"])

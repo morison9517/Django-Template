@@ -67,9 +67,12 @@ location / {
     # ★この4行が無いと、Django から見た相手が全部 Nginx になる。
     #   特に X-Forwarded-Proto が無いと、HTTPSで来ているのにHTTPだと勘違いして
     #   リダイレクトが延々ループする(settings.py の SECURE_PROXY_SSL_HEADER と対)。
+    # ★X-Forwarded-For は後ろに足す($proxy_add_x_forwarded_for)のではなく、Nginx が見た相手で上書きする。
+    #   足す形だと、利用者が自分で書いて送った偽のIPが前に残り、アプリの読み方によってはそれを信じてしまう。
+    #   ロードバランサーの後ろに置くときは docs/DEPLOY.md の「4. HTTPSにする」を参照(2か所の書き換えが要る)。
     proxy_set_header Host              $host;
     proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For   $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 
     proxy_read_timeout 120s;

@@ -29,12 +29,16 @@ class LoginAttempt(models.Model):
     #
     # GenericIPAddressField = IPを入れる専用の型。長さを決めなくてよく、
     # 形が違う値を弾いてくれる。
-    ip = models.GenericIPAddressField(unique=True)
+    ip = models.GenericIPAddressField()
 
-    # 続けて失敗した回数。1回でも成功したら記録ごと消える。
+    # どこのログインか。"login"(普通のログイン)か "admin"(管理画面)。
+    # ★同じIPでも、普通のログインと管理画面は別々に数える(理由は loginlimit.py)。
+    scope = models.CharField(max_length=16, default="login")
+
+    # 失敗した回数(照合中の分も含む)。成功しても消えず、15分で記録ごと消える。
     count = models.PositiveIntegerField(default=0)
 
-    # 古い記録を捨てる判断に使う。
+    # 最後に試した時刻。古い記録を捨てる判断に使う。
     last_failure_at = models.DateTimeField()
 
     # この時刻まで締め出す。
@@ -46,6 +50,10 @@ class LoginAttempt(models.Model):
 
     class Meta:
         db_table = "login_attempts"
+        # ★「同じ場所 × 同じIP」の記録は1件だけ。get_or_create が二重に作らないための鍵。
+        constraints = [
+            models.UniqueConstraint(fields=["scope", "ip"], name="login_attempts_scope_ip_uniq"),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.ip}: {self.count}回"
+        return f"[{self.scope}] {self.ip}: {self.count}回"

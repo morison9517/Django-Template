@@ -27,7 +27,14 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView, TemplateView
 
+from accounts.views import admin_login_view
+
 urlpatterns = [
+    # ★管理画面のログインだけ、回数の制限を足したものに差し替える
+    #   (中身は accounts/views.py の admin_login_view)。
+    #   ★必ず下の "admin/" より上に書く。Djangoは上から順に照合するので、
+    #     下に書くと Django 標準のログインが先に当たり、制限が効かない。
+    path("admin/login/", admin_login_view),
     # ★管理画面。Djangoが最初から用意してくれている、データの編集画面。
     #   http://localhost:8000/admin/ で開ける(使い方は docs/SETUP.md)。
     path("admin/", admin.site.urls),
