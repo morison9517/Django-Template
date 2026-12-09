@@ -215,6 +215,28 @@ def minutes_to_wait(remaining: timedelta) -> int:
     return max(1, math.ceil(remaining.total_seconds() / 60))
 
 
+# ★締め出しの知らせは、普通のログインと管理画面の両方で使うので、ここに1か所だけ書く。
+#   文言を変えるときは、この2つを直すだけでよい。
+def lockout_message(remaining: timedelta) -> str:
+    """締め出し中に来た人へ出す知らせ。"""
+    return (
+        "ログインの失敗が続いたため、一時的に制限しています。"
+        f"あと約{minutes_to_wait(remaining)}分お待ちください。"
+    )
+
+
+def locked_now_message(remaining: timedelta) -> str:
+    """今の失敗でちょうど締め出しに達した人へ出す知らせ。
+
+    ★これが無いと、5回目は普通の「違います」だけが出て、次にもう一度押したときに
+      初めて締め出しを知ることになる。利用者からは「急に入れなくなった」としか見えない。
+    """
+    return (
+        "ログインの失敗が続いたため、一時的に制限しました。"
+        f"あと約{minutes_to_wait(remaining)}分お待ちください。"
+    )
+
+
 def _find(ip: str, scope: str) -> LoginAttempt | None:
     return LoginAttempt.objects.filter(scope=scope, ip=ip).first()
 

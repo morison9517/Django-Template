@@ -12,6 +12,10 @@ from accounts.loginlimit import ADMIN_MAX_ATTEMPTS, MAX_ATTEMPTS
 
 PASSWORD = "correct-horse-battery"
 
+# 締め出しの知らせ。「しています」= 締め出し中に来た、「しました」= 今の失敗で締め出した。
+LOCKED = "ログインの失敗が続いたため、一時的に制限しています。あと約15分お待ちください。"
+LOCKED_NOW = "ログインの失敗が続いたため、一時的に制限しました。あと約15分お待ちください。"
+
 
 class AuthTestCase(TestCase):
     def register(self, username, password, client=None):
@@ -127,14 +131,24 @@ class LoginProtectionTests(AuthTestCase):
         attacker = Client()
         ip = "198.51.100.7"
 
-        for i in range(1, MAX_ATTEMPTS + 1):
-            res = self.login("alice", "wrong", client=attacker, ip=ip)
-            want = 429 if i == MAX_ATTEMPTS else 200
-            self.assertEqual(res.status_code, want, f"{i}回目")
+        # 何回目に、どの知らせが出るか。★残り回数は2回以下になってから出す。
+        wrong = "ユーザー名またはパスワードが正しくありません。"
+        steps = [
+            (200, wrong + "<"),
+            (200, wrong + "<"),
+            (200, "(あと2回失敗すると、しばらくログインできなくなります)"),
+            (200, "(あと1回失敗すると、しばらくログインできなくなります)"),
+            (429, LOCKED_NOW),
+        ]
+        self.assertEqual(len(steps), MAX_ATTEMPTS)
+        for i, (status, want) in enumerate(steps, start=1):
+            with self.subTest(f"{i}回目"):
+                res = self.login("alice", "wrong", client=attacker, ip=ip)
+                self.assertContains(res, want, status_code=status)
 
         # 同じアクセス元からは、正しいパスワードでも入れない(照合まで進ませない)。
         res = self.login("alice", PASSWORD, client=attacker, ip=ip)
-        self.assertEqual(res.status_code, 429)
+        self.assertContains(res, LOCKED, status_code=429)
         self.assertFalse(self.logged_in(attacker), "締め出し中なのにログインできます")
 
         # 別のアクセス元(本人)は入れる。
@@ -158,11 +172,12 @@ class AdminLoginTests(TestCase):
     def setUp(self):
         User.objects.create_superuser("admin", password=PASSWORD)
 
-    def admin_login(self, password, client=None):
-        return (client or self.client).post(
+    def admin_login(self, password, follow=False):
+        return self.client.post(
             "/admin/login/?next=/admin/",
             {"username": "admin", "password": password, "next": "/admin/"},
             REMOTE_ADDR="198.51.100.20",
+            follow=follow,
         )
 
     def test_correct_password_logs_in(self):
@@ -172,13 +187,18 @@ class AdminLoginTests(TestCase):
         self.assertEqual(self.client.get("/admin/").status_code, 200)
 
     def test_locked_out_after_six_failures(self):
-        for i in range(1, ADMIN_MAX_ATTEMPTS + 1):
-            res = self.admin_login("wrong")
-            want = 429 if i == ADMIN_MAX_ATTEMPTS else 200
-            self.assertEqual(res.status_code, want, f"{i}回目")
+        for i in range(1, ADMIN_MAX_ATTEMPTS):
+            with self.subTest(f"{i}回目"):
+                res = self.admin_login("wrong")
+                self.assertEqual(res.status_code, 200)
+                self.assertNotContains(res, "一時的に制限")
 
-        # 締め出し中は、正しいパスワードでも入れない。
-        self.admin_login(PASSWORD)
+        res = self.admin_login("wrong")
+        self.assertContains(res, LOCKED_NOW, status_code=429)
+
+        # 締め出し中は、正しいパスワードでも入れない。同じログイン画面に戻して知らせる。
+        res = self.admin_login(PASSWORD, follow=True)
+        self.assertContains(res, LOCKED)
         self.assertNotEqual(
             self.client.get("/admin/").status_code, 200, "締め出し中なのに管理画面に入れます"
         )

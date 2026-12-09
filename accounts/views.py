@@ -38,7 +38,8 @@ from accounts.loginlimit import (
     cancel_attempt,
     client_ip,
     lock_remaining,
-    minutes_to_wait,
+    locked_now_message,
+    lockout_message,
     record_failure,
     remaining_attempts,
     start_attempt,
@@ -130,22 +131,9 @@ def login_view(request):
 
         remaining = start_attempt(ip)
         if remaining is not None:
-            messages.error(
-                request,
-                "ログインの失敗が続いたため、一時的に制限しています。"
-                f"あと約{minutes_to_wait(remaining)}分お待ちください。",
-            )
+            messages.error(request, lockout_message(remaining))
             # 429 = 「回数が多すぎる」を表す番号。
-            return render(
-                request,
-                "login.html",
-                {
-                    "title": "ログイン",
-                    "username": username,
-                    "next": request.POST.get("next", ""),
-                },
-                status=429,
-            )
+            return _login_page_again(request, username, status=429)
 
         # authenticate = 名前とパスワードが正しければユーザーを返し、
         # 違えば None を返す。照合処理は自分で書かなくてよい。
@@ -157,39 +145,9 @@ def login_view(request):
             # 失敗を確定させる。5回目でこのアクセス元は15分締め出される。
             record_failure(ip)
 
-            message = "ユーザー名またはパスワードが正しくありません。"
-            status = 200
-
-            # ★今の失敗で締め出しに達したかを、その場で確かめて伝える。
-            #
-            #   これが無いと、5回目は普通の「違います」だけが出て、
-            #   次にもう一度押したときに初めて締め出しを知ることになる。
-            #   利用者から見ると「急に入れなくなった」としか分からない。
-            reached = lock_remaining(ip)
-            if reached is not None:
-                message = (
-                    "ログインの失敗が続いたため、一時的に制限しました。"
-                    f"あと約{minutes_to_wait(reached)}分お待ちください。"
-                )
-                status = 429
-            else:
-                # ★残り回数を出す理由は loginlimit.py の remaining_attempts に。
-                #   残り2回以下になってから出す(最初から出すと不安にさせるだけ)。
-                left = remaining_attempts(ip)
-                if 0 < left <= 2:
-                    message += f"(あと{left}回失敗すると、しばらくログインできなくなります)"
-
+            message, status = _failure_notice(ip)
             messages.error(request, message)
-            return render(
-                request,
-                "login.html",
-                {
-                    "title": "ログイン",
-                    "username": username,
-                    "next": request.POST.get("next", ""),
-                },
-                status=status,
-            )
+            return _login_page_again(request, username, status=status)
 
         # ★成功したら、start_attempt で数えた今回の1回分だけを返す。
         #   それまでの失敗は消さない(消すと総当たりの抜け道になる。理由は loginlimit.py)。
@@ -224,11 +182,7 @@ def admin_login_view(request):
 
     remaining = start_attempt(ip, ADMIN)
     if remaining is not None:
-        messages.error(
-            request,
-            "ログインの失敗が続いたため、一時的に制限しています。"
-            f"あと約{minutes_to_wait(remaining)}分お待ちください。",
-        )
+        messages.error(request, lockout_message(remaining))
         # 同じログイン画面を開き直させる(?next= も残す)。
         return redirect(request.get_full_path())
 
@@ -244,11 +198,7 @@ def admin_login_view(request):
 
     reached = lock_remaining(ip, ADMIN)
     if reached is not None:
-        messages.error(
-            request,
-            "ログインの失敗が続いたため、一時的に制限しました。"
-            f"あと約{minutes_to_wait(reached)}分お待ちください。",
-        )
+        messages.error(request, locked_now_message(reached))
         response.status_code = 429
 
     return response
@@ -260,6 +210,40 @@ def logout_view(request):
     logout(request)
     messages.success(request, "ログアウトしました。")
     return redirect("/")
+
+
+def _failure_notice(ip: str) -> tuple[str, int]:
+    """照合に失敗した直後に出す知らせと、返す番号(状態コード)を決める。
+
+    record_failure で失敗を確定させた後に呼ぶ。
+    """
+    # ★今の失敗で締め出しに達したかを、その場で確かめて伝える(理由は locked_now_message に)。
+    reached = lock_remaining(ip)
+    if reached is not None:
+        return locked_now_message(reached), 429
+
+    message = "ユーザー名またはパスワードが正しくありません。"
+
+    # ★残り回数を出す理由は loginlimit.py の remaining_attempts に。
+    #   残り2回以下になってから出す(最初から出すと不安にさせるだけ)。
+    left = remaining_attempts(ip)
+    if 0 < left <= 2:
+        message += f"(あと{left}回失敗すると、しばらくログインできなくなります)"
+    return message, 200
+
+
+def _login_page_again(request, username: str, status: int):
+    """ログイン画面をもう一度出す。入力したユーザー名と戻り先(next)は残しておく。"""
+    return render(
+        request,
+        "login.html",
+        {
+            "title": "ログイン",
+            "username": username,
+            "next": request.POST.get("next", ""),
+        },
+        status=status,
+    )
 
 
 def _safe_next(request, target: str) -> str:
