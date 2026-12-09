@@ -140,6 +140,60 @@ docker compose exec web bash
 
 箱の中のターミナルに入ります。出るときは `exit` です。
 
+### テストを動かす(壊していないかを確かめる)
+
+```bash
+docker compose exec web python manage.py test
+```
+
+最後に `OK` と出れば合格です。`FAILED` と出たら、その上に「何が・どう違ったか」が日本語で出ます。
+(途中に出る `[login] … を締め出しました` は、締め出しのテストが正しく動いた記録です。)
+
+**テスト = 「こう動くはず」を書いておき、機械に何度でも確かめてもらう仕組み**です。
+人が画面をぽちぽち確かめる代わりに、ログイン・締め出し・成りすまし対策などを数秒で全部見てくれます。
+**コードを大きく直したあと・GitHubに上げる前**に打つ習慣をつけると、「気づいたら壊れていた」が無くなります。
+
+> 🤖 **GitHub に上げると、同じテストが自動でも動きます(CI)。** 結果はプルリクエストの画面や Actions タブに
+> ✓(全部通った)/ ✗(どこか壊れている)で出ます。✗ を押すと、どのテストが失敗したかが読めます。
+> 設定は `.github/workflows/test.yml` です(要らなければ消すだけ)。
+
+| テストのファイル | 確かめていること |
+| --- | --- |
+| `accounts/tests/test_views.py` | 登録 → ログイン → ログアウトを通しで。締め出し・成りすまし対策・管理画面(`/admin/`)の入口 |
+| `accounts/tests/test_loginlimit.py` | 5回(管理画面は6回)の失敗で締め出す / 途中で成功しても回数は消えない / 同時に送られても上限まで |
+| `main/tests.py` | `/health`、エラー画面、知らないドメイン名の拒否、本番の設定(鍵が初期値なら起動しない・Cookie) |
+
+> ★**テストは開発用のDB(`hack_app`)を使いません。** Django が `hack_app_test` という別のDBを作り、
+> 終わったら捨てます。自分で入れたデータが消えることはありません。
+> 新しいアプリを作ったら、`tests.py` にテストを書いておけば同じコマンドで一緒に動きます。
+
+#### 「テスト用のDB … を作れません」「Access denied … hack_app_test」と出たら
+
+DBを最初に作ったのが、このテストの仕組みより前のときに出ます。**1回だけ**次の2行を打ちます(データは消えません)。
+
+```bash
+docker compose up -d
+docker compose exec db sh docker-entrypoint-initdb.d/01-allow-test-databases.sh
+```
+
+1行目は新しい設定で箱を作り直すため、2行目は「テスト用のDBを作ってよい」という許可を出すためです。
+
+> 途中で止めたあとに動かすと「テスト用のDBが既にあります。消してよいですか」と聞かれます。`yes` で構いません
+> (毎回聞かれたくなければ `python manage.py test --noinput`)。
+
+<details>
+<summary>🛠️ 経験者向け:テストの構成と足し方</summary>
+
+- Django 標準のテストランナー(`unittest` ベース)です。部品の追加はありません。
+- テスト用DB名は `config/settings.py` の `DATABASES["default"]["TEST"]["NAME"]`(`<DB_NAME>_test`)。
+  許可は `docker/mysql/init/01-allow-test-databases.sh`(`<DB名>_test%` への GRANT)です。
+- テスト中は Django が `DEBUG=False` にするため、自作のエラー画面と本番側の IP の取り方(`X-Real-IP`)で動きます。
+- 同時アクセスの確認は `TransactionTestCase`(`TestCase` は1つのトランザクション内なので別スレッドから見えない)。
+- 本番の設定(`DEBUG=False` のときだけ効く分岐)は、`main/tests.py` で別プロセスに読み込ませて確かめています。
+- 速く回したいときは `--keepdb`(DBを捨てずに使い回す)、絞るときは `python manage.py test accounts.tests.test_views`。
+
+</details>
+
 ### コメントが多くて読みにくいとき(1人で使うとき向け)
 
 このテンプレートは覚えるための解説を厚く書いてあります。慣れてきて邪魔になったら、**自分の手元だけ**まとめて消せます。
@@ -447,6 +501,7 @@ VSCodeは自分のPC側で動いているため、箱の中の部品が見えて
 | 新しいアプリを作る | `docker compose exec web python manage.py startapp <名前>` |
 | 対話画面でDBを触る | `docker compose exec web python manage.py shell` |
 | 設定の問題を調べる | `docker compose exec web python manage.py check` |
+| テストする | `docker compose exec web python manage.py test` |
 | 書き方をチェック | `docker compose exec web ruff check .` |
 | コメントを消す(手元だけ) | `docker compose exec web python tools/strip_comments.py` |
 | 消したコメントを戻す | `docker compose exec web python tools/strip_comments.py --restore` |

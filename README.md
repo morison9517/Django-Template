@@ -120,6 +120,7 @@ Django-Template/
 │   ├── admin.py            管理画面での見せ方
 │   ├── context_processors.py  全ページで使う共通の情報(サイト名・説明文)
 │   ├── errors.py           エラー画面(404など)。文言の表はここ
+│   ├── tests.py            テスト(画面・エラー画面・本番の設定の安全装置)
 │   └── migrations/         DBの変更履歴(★必ずコミットする)
 │
 ├── accounts/               売り場②:ログイン・新規登録
@@ -127,6 +128,7 @@ Django-Template/
 │   ├── urls.py
 │   ├── models.py           ログインの失敗を数えておく表
 │   ├── loginlimit.py       失敗回数を数えて締め出す
+│   ├── tests/              テスト(登録・ログイン・締め出し・管理画面の入口)
 │   └── migrations/         DBの変更履歴(★必ずコミットする)
 │
 ├── demo/                   売り場③:動作確認用のデモ(開発モード限定・触らない)
@@ -147,11 +149,13 @@ Django-Template/
 │   ├── app.inc               中身の設定。下の2枚から読み込む1枚
 │   ├── prod.conf             HTTPのまま動かすとき(最初はこちら)
 │   └── prod-https.conf       証明書を取った後
+├── docker/mysql/init/      DBを初めて作るときに1回だけ動く(テスト用DBを作る許可)
 ├── Dockerfile              箱を組み立てるレシピ
 ├── pyproject.toml          買い物リスト(必要な部品の一覧)
 ├── uv.lock                 レシート(全員が同じバージョンを使うための記録)
 │
 ├── .github/dependabot.yml  部品の新しい版が出たら知らせてもらう設定
+├── .github/workflows/test.yml  GitHubに上げるたびにテストを自動で動かす設定(CI)
 ├── .vscode/                チーム共通のエディタ設定
 │
 ├── LICENSE                 使ってよい条件(MIT)
@@ -289,6 +293,7 @@ base.html(型紙)                    index.html(中身)
 | 新しいアプリを作る | `docker compose exec web python manage.py startapp <名前>` |
 | 箱の中に入る | `docker compose exec web bash` |
 | 書き方をチェック | `docker compose exec web ruff check .` |
+| テストする(壊していないか確かめる) | `docker compose exec web python manage.py test` |
 
 ---
 
@@ -305,6 +310,7 @@ base.html(型紙)                    index.html(中身)
 | **CSS・JSの版の印** | そのまま使える。直したCSSが利用者の画面に必ず届く | `{% static '...' %}` と書けば自動で付く(本番だけ)(`config/storage.py`) |
 | **HTTPS** | HTTPで動く。設定は用意済み | `.env` に `HTTPS_DOMAIN` を1行([docs/DEPLOY.md](docs/DEPLOY.md)) |
 | **部品の更新の知らせ** | GitHubに上げれば月1回届く | `.github/dependabot.yml`(要らなければ消す) |
+| **テストの自動実行(CI)** | GitHubに上げるたびに動き、✓ / ✗ が付く | `.github/workflows/test.yml`(要らなければ消す) |
 
 > エラーページは `/__error/404` で確認できます(**本番では登録されません**)。
 > 開発中は本物のエラーでは出ないので、見た目はここで確かめてください。
@@ -330,6 +336,7 @@ base.html(型紙)                    index.html(中身)
 | 表を作る | 起動時に自動 | 起動時に自動 | 起動時に自動 |
 | 表の形を変える | 列の追加のみ可 | 列の追加のみ可 | **データを保ったまま変更可** |
 | 管理画面 | 無い | 無い | **`/admin/`** |
+| テスト | `go test ./...` | `go test ./...` | `python manage.py test` |
 | アプリのポート | 8080 | 1323 | 8000 |
 | DBのポート | 3308 | 3310 | 3309 |
 | 本番イメージ | 48MB | **32MB** | 913MB |

@@ -207,6 +207,12 @@ DATABASES = {
         # 「しばらく放置したら動かなくなった」を防ぐ設定。
         "CONN_MAX_AGE": 280,
         "CONN_HEALTH_CHECKS": True,
+        # テスト(python manage.py test)のときだけ使う、使い捨てのDBの名前。
+        # ★開発用のDBとは別に作って最後に捨てるので、自分で入れたデータは消えない。
+        #   作る許可は docker/mysql/init/ で出している(名前は「<DB名>_test」で始めること)。
+        "TEST": {
+            "NAME": f"{os.getenv('DB_NAME', 'hack_app')}_test",
+        },
     }
 }
 
